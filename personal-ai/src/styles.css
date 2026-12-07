@@ -29,7 +29,7 @@ button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-
   outline-offset: 3px;
 }
 
-.app { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+.app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
 .topbar { position: relative; z-index: 1; background: rgba(255,255,255,.92); border-bottom: 1px solid var(--line); }
 .topbar-inner { width: min(100% - 64px, 1120px); min-height: 76px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 24px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; flex: 0 0 auto; }
@@ -53,7 +53,7 @@ button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-
 .model-info { align-self: center; margin: 14px 0 0; padding: 7px 12px; border: 1px solid #e8eee8; border-radius: 999px; background: #f0f5f0; color: #63766a; font-size: 11px; text-align: center; }
 .model-info.pricey { color: #795610; border-color: #f0dfb8; background: #fff8e9; }
 .notice { margin-top: 16px; padding: 12px 15px; border: 1px solid #f1dfb7; border-radius: 12px; background: #fff8e9; color: #795610; font-size: 13px; }
-.msgs { width: 100%; flex: 1; min-height: 260px; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 24px; padding: 32px 0 24px; scrollbar-color: #d6ddd8 transparent; scrollbar-width: thin; }
+.msgs { width: 100%; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 24px; padding: 32px 0 24px; scrollbar-color: #d6ddd8 transparent; scrollbar-width: thin; }
 .empty { width: min(100%, 590px); margin: auto; padding: 28px 0 38px; text-align: center; }
 .welcome-icon { width: 52px; height: 52px; display: grid; place-items: center; margin: 0 auto 21px; border: 1px solid #e0ebe2; border-radius: 18px; color: var(--green); background: #f0f6f1; box-shadow: 0 5px 16px rgba(49, 91, 65, .05); }
 .eyebrow { margin: 0 0 12px; color: #7e9b86; font-size: 10px; font-weight: 700; letter-spacing: 1.7px; }
