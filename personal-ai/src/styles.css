@@ -20,8 +20,8 @@
 }
 
 * { box-sizing: border-box; }
-html, body, #root { min-height: 100%; margin: 0; }
-body { min-width: 0; min-height: 100vh; background: var(--canvas); }
+html, body, #root { width: 100%; height: 100%; min-height: 100%; margin: 0; }
+body { min-width: 0; min-height: 100vh; overflow: hidden; background: var(--canvas); }
 button, select, textarea, input { font: inherit; }
 button { color: inherit; }
 button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-visible, a:focus-visible {
@@ -30,7 +30,7 @@ button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-
 }
 
 .app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
-.topbar { position: relative; z-index: 1; background: rgba(255,255,255,.92); border-bottom: 1px solid var(--line); }
+.topbar { position: relative; z-index: 1; flex: 0 0 auto; background: rgba(255,255,255,.92); border-bottom: 1px solid var(--line); }
 .topbar-inner { width: min(100% - 64px, 1120px); min-height: 76px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 24px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; flex: 0 0 auto; }
 .brand-mark { width: 38px; height: 38px; border-radius: 13px; display: grid; place-items: center; color: var(--green); background: var(--green-soft); }
@@ -49,7 +49,7 @@ button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-
 .icon-button { width: 38px; height: 38px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 11px; background: #fff; color: #63716b; cursor: pointer; transition: background .16s, color .16s, border-color .16s; }
 .icon-button:hover { color: var(--green); border-color: #c9dbce; background: #f7faf7; }
 
-.chat-layout { width: min(100% - 48px, 850px); flex: 1; min-height: 0; margin: 0 auto; display: flex; flex-direction: column; }
+.chat-layout { width: min(100% - 48px, 850px); flex: 1 1 auto; min-height: 0; margin: 0 auto; display: flex; flex-direction: column; overflow: hidden; }
 .model-info { align-self: center; margin: 14px 0 0; padding: 7px 12px; border: 1px solid #e8eee8; border-radius: 999px; background: #f0f5f0; color: #63766a; font-size: 11px; text-align: center; }
 .model-info.pricey { color: #795610; border-color: #f0dfb8; background: #fff8e9; }
 .notice { margin-top: 16px; padding: 12px 15px; border: 1px solid #f1dfb7; border-radius: 12px; background: #fff8e9; color: #795610; font-size: 13px; }
@@ -87,7 +87,7 @@ button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-
 .m pre code { padding: 0; color: #33423a; background: transparent; white-space: pre; }
 .meta { margin-top: 10px; color: #9aa39e; font-size: 11px; }
 
-.composer-area { width: 100%; padding: 0 0 10px; }
+.composer-area { width: 100%; flex: 0 0 auto; padding: 0 0 10px; }
 .composer { display: flex; align-items: flex-end; gap: 12px; padding: 12px; border: 1px solid #e1e6e1; border-radius: 17px; background: #fff; box-shadow: 0 5px 20px rgba(38, 53, 42, .04); transition: border-color .16s, box-shadow .16s; }
 .composer:focus-within { border-color: #b9d1c0; box-shadow: 0 0 0 3px rgba(76, 131, 94, .08); }
 .composer textarea { width: 100%; min-width: 0; max-height: 40vh; resize: none; padding: 6px 4px; border: 0; outline: 0; color: var(--ink); background: transparent; font-size: 14px; line-height: 1.55; }
@@ -98,7 +98,7 @@ button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-
 .go:disabled { cursor: not-allowed; opacity: .42; }
 .composer-hint { min-height: 18px; margin: 8px 0 0; color: #a0aaa4; font-size: 10px; text-align: center; }
 .composer-hint span { padding: 0 4px; color: #c2cac4; }
-.app-footer { display: flex; justify-content: center; align-items: center; gap: 8px; padding: 9px 20px calc(13px + env(safe-area-inset-bottom, 0px)); color: #a0aaa4; font-size: 10px; }
+.app-footer { display: flex; flex: 0 0 auto; justify-content: center; align-items: center; gap: 8px; padding: 9px 20px calc(13px + env(safe-area-inset-bottom, 0px)); color: #a0aaa4; font-size: 10px; }
 .app-footer span:first-child { color: #798c7e; font-weight: 700; }
 
 dialog { width: min(92vw, 400px); padding: 0; border: 1px solid var(--line); border-radius: 20px; color: var(--ink); background: #fff; box-shadow: 0 24px 80px rgba(24, 39, 29, .18); }
