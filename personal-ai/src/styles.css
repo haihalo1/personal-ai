@@ -96,7 +96,7 @@ button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-
 .composer-tools { min-width: 0; display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; gap: 8px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
 .attach-button, .plugin-upload { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--line); border-radius: 10px; color: #64736a; background: #fff; font-size: 11px; font-weight: 600; cursor: pointer; transition: background .16s, color .16s, border-color .16s; }
-.attach-button { min-height: 36px; padding: 0 10px; }
+.attach-button { min-height: 36px; padding: 0 10px; display: none; }
 .attach-button:hover, .plugin-upload:hover { color: var(--green); border-color: #c9dbce; background: #f7faf7; }
 .attachment-list { width: 100%; min-width: 0; display: flex; flex-wrap: wrap; gap: 7px; }
 .attachment-item { max-width: min(100%, 220px); height: 34px; display: flex; align-items: center; gap: 7px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 9px; color: #66746b; background: #fafbf9; font-size: 11px; }
@@ -114,6 +114,7 @@ button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-
 .go:disabled { cursor: not-allowed; opacity: .42; }
 .composer-hint { min-height: 18px; margin: 8px 0 0; color: #a0aaa4; font-size: 10px; text-align: center; }
 .composer-hint span { padding: 0 4px; color: #c2cac4; }
+.composer-hint .mobile-paste-hint { display: none; }
 .app-footer { display: flex; flex: 0 0 auto; justify-content: center; align-items: center; gap: 8px; padding: 9px 20px calc(13px + env(safe-area-inset-bottom, 0px)); color: #a0aaa4; font-size: 10px; }
 .app-footer span:first-child { color: #798c7e; font-weight: 700; }
 
@@ -154,14 +155,16 @@ dialog::backdrop { background: rgba(26, 39, 31, .35); backdrop-filter: blur(3px)
 .plugin-library > div > button:first-child.is-active { color: var(--green); background: var(--green-soft); }
 
 @media (max-width: 680px) {
-  .topbar-inner { width: calc(100% - 32px); min-height: 66px; gap: 12px; }
+  .topbar-inner { width: calc(100% - 32px); min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, 35px); gap: 8px; padding: 10px 0; }
   .brand { gap: 8px; }
   .brand-mark { width: 34px; height: 34px; border-radius: 11px; }
   .brand-name { font-size: 18px; }
-  .topbar-actions { gap: 8px; }
-  .model-control { min-width: 0; max-width: min(35vw, 180px); gap: 0; padding: 8px 10px; }
-  .model-label { display: none; }
-  .select-wrap select { font-size: 11px; }
+  .topbar-actions { display: contents; }
+  .topbar-actions > .icon-button:nth-of-type(1) { grid-column: 2; grid-row: 1; }
+  .topbar-actions > .icon-button:nth-of-type(2) { grid-column: 3; grid-row: 1; }
+  .topbar-actions > .icon-button:nth-of-type(3) { grid-column: 4; grid-row: 1; }
+  .model-control { min-width: 0; max-width: none; grid-column: 1 / -1; grid-row: 2; gap: 10px; padding: 8px 10px; }
+  .select-wrap select { font-size: 12px; }
   .connection-status { display: none; }
   .icon-button { width: 35px; height: 35px; }
   .chat-layout { width: calc(100% - 32px); }
@@ -180,30 +183,31 @@ dialog::backdrop { background: rgba(26, 39, 31, .35); backdrop-filter: blur(3px)
   .starter-arrow { top: 25px; }
   .privacy-note { margin-top: 17px; }
   .composer { gap: 8px; padding: 9px; border-radius: 15px; }
-  .composer textarea { font-size: 16px; }
-  .attach-button { min-height: 35px; padding: 0 8px; }
+  .composer textarea { width: 100%; min-width: 0; flex: 1 0 100%; font-size: 16px; }
+  .composer-tools { flex: 1 1 0; }
+  .attach-button { display: inline-flex; min-height: 35px; padding: 0 8px; }
   .plugin-select-wrap { max-width: min(180px, 42vw); }
   .go { width: 38px; height: 38px; border-radius: 11px; }
   .app-footer { font-size: 9px; }
+  .composer-hint .desktop-paste-hint { display: none; }
+  .composer-hint .mobile-paste-hint { display: inline; }
 }
 
 @media (max-width: 380px) {
-  .topbar-inner { width: calc(100% - 24px); }
+  .topbar-inner { width: calc(100% - 24px); grid-template-columns: minmax(0, 1fr) repeat(3, 32px); }
   .brand-name { font-size: 16px; }
   .brand-mark { width: 31px; height: 31px; }
-  .topbar-actions { gap: 6px; }
-  .model-control { max-width: 35vw; padding: 8px; }
+  .model-control { max-width: none; padding: 8px; }
   .icon-button { width: 32px; height: 32px; }
   .chat-layout { width: calc(100% - 24px); }
 }
 
 @media (max-width: 340px) {
-  .topbar-inner { width: calc(100% - 20px); gap: 6px; }
+  .topbar-inner { width: calc(100% - 20px); grid-template-columns: minmax(0, 1fr) repeat(3, 29px); gap: 6px; }
   .brand { gap: 6px; }
   .brand-name { font-size: 15px; }
   .brand-mark { width: 29px; height: 29px; }
-  .topbar-actions { gap: 4px; }
-  .model-control { max-width: 35vw; padding: 7px; }
+  .model-control { max-width: none; padding: 7px; }
   .icon-button { width: 29px; height: 29px; }
   .chat-layout { width: calc(100% - 20px); }
 }

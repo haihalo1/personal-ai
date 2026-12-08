@@ -3,7 +3,7 @@
 Chat web Dapin AI (React + Vite) untuk BangunWeb AI Router. API key disimpan sebagai environment variable server-side dan tidak pernah dikirim ke browser.
 
 ## Fitur
-- Tambahkan foto (JPEG, PNG, WebP, GIF) dan file teks/kode ke pesan. Foto memerlukan model yang mendukung input gambar.
+- Tambahkan foto (JPEG, PNG, WebP, GIF) lewat Ctrl+V di desktop atau pemilih file di mobile, serta file teks/kode. Foto memerlukan model yang mendukung input gambar.
 - Upload plugin JSON berisi `name` dan `instructions`; plugin menambahkan instruksi ke chat dan tidak menjalankan kode.
 - Riwayat hingga 20 percakapan disimpan di browser yang digunakan. Menghapus data browser juga akan menghapus riwayat dan plugin.
 
@@ -29,4 +29,6 @@ Contoh plugin:
 ## Catatan token
 - Dropdown model diurutkan dari pengali terkecil.
 - Hanya 12 pesan terakhir dikirim tiap request. Pakai "Chat baru" untuk topik baru.
+- Foto JPG/PNG/WebP beresolusi tinggi diperkecil di browser; GIF tidak diubah agar animasinya tetap utuh. Lampiran dari pesan lama tidak dikirim ulang; lampirkan kembali jika perlu analisis ulang.
+- Lampiran teks dibatasi 40.000 karakter per pesan untuk mencegah unggahan besar menghabiskan banyak token.
 - Jawaban dibatasi 1000 token (maks 2000 di server).

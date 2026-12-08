@@ -8,6 +8,8 @@ const ls = {
 const CTX = 12
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 const TEXT_EXTENSIONS = /\.(txt|md|csv|json|xml|js|jsx|ts|tsx|py|html|css)$/i
+const MAX_IMAGE_EDGE = 1568
+const MAX_TEXT_ATTACHMENT_CHARS = 40000
 const makeChat = () => ({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, title: 'Percakapan baru', messages: [], updatedAt: Date.now() })
 const loadHistory = () => {
   try {
@@ -21,9 +23,31 @@ const loadHistory = () => {
 const readAsDataUrl = (file) => new Promise((resolve, reject) => {
   const reader = new FileReader()
   reader.onload = () => resolve(reader.result)
-  reader.onerror = () => reject(new Error(`Gagal membaca ${file.name}.`))
+  reader.onerror = () => reject(new Error(`Gagal membaca ${file.name || 'gambar'}.`))
   reader.readAsDataURL(file)
 })
+const prepareImage = async (file) => {
+  if (file.type === 'image/gif' || typeof createImageBitmap !== 'function')
+    return { dataUrl: await readAsDataUrl(file), size: file.size, type: file.type }
+
+  const bitmap = await createImageBitmap(file)
+  try {
+    const scale = Math.min(1, MAX_IMAGE_EDGE / Math.max(bitmap.width, bitmap.height))
+    if (scale === 1) return { dataUrl: await readAsDataUrl(file), size: file.size, type: file.type }
+
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(bitmap.width * scale)
+    canvas.height = Math.round(bitmap.height * scale)
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    const blob = await new Promise((resolve, reject) => {
+      canvas.toBlob((result) => result ? resolve(result) : reject(new Error(`Gagal mengecilkan ${file.name}.`)), file.type, 0.82)
+    })
+    const prepared = blob.size < file.size ? blob : file
+    return { dataUrl: await readAsDataUrl(prepared), size: prepared.size, type: prepared.type }
+  } finally {
+    bitmap.close()
+  }
+}
 const STARTERS = [
   { icon: 'sparkles', title: 'Jelaskan konsep', text: 'Jelaskan rekursi dengan analogi sehari-hari' },
   { icon: 'book', title: 'Belajar SQL', text: 'Buat 5 soal latihan SQL JOIN beserta jawabannya' },
@@ -123,8 +147,14 @@ export default function App() {
     const t = raw.trim()
     if (busy || (!t && !attached.length) || !model) return
     const userMessage = { role: 'user', content: t || 'Tolong analisis lampiran ini.', attachments: attached }
+    if (msgs.some((message) => message.role === 'user' && message.attachments?.length))
+      setNotice('Lampiran pesan lama tidak dikirim ulang untuk menghemat token. Lampirkan kembali jika perlu dianalisis lagi.')
     const ctx = [...msgs.filter((m) => !m.err), userMessage].slice(-CTX).map((message) => {
       if (message.role !== 'user' || !message.attachments?.length) return { role: message.role, content: message.content }
+      if (message !== userMessage) {
+        const note = '[Lampiran pesan sebelumnya tidak dikirim ulang untuk menghemat token. Lampirkan kembali jika perlu dianalisis lagi.]'
+        return { role: message.role, content: `${message.content || ''}${message.content ? '\n\n' : ''}${note}` }
+      }
       const content = [{ type: 'text', text: message.content || 'Tolong analisis lampiran ini.' }]
       message.attachments.forEach((file) => {
         if (file.dataUrl) content.push({ type: 'image_url', image_url: { url: file.dataUrl } })
@@ -199,11 +229,11 @@ export default function App() {
     setText('')
     setHistoryOpen(false)
   }
-  const chooseFiles = async (e) => {
-    const selected = Array.from(e.target.files || [])
-    e.target.value = ''
+  const addFiles = async (selected) => {
+    if (!selected.length) return
     if (attachments.length + selected.length > 4) { setNotice('Maksimal 4 lampiran per pesan.'); return }
     let totalSize = attachments.reduce((sum, file) => sum + file.size, 0)
+    let totalTextChars = attachments.reduce((sum, file) => sum + (file.textContent?.length || 0), 0)
     const added = []
     for (const file of selected) {
       if (file.size > 2 * 1024 * 1024 || totalSize + file.size > 3 * 1024 * 1024) {
@@ -211,18 +241,41 @@ export default function App() {
         continue
       }
       if (IMAGE_TYPES.includes(file.type)) {
-        try { added.push({ name: file.name, type: file.type, size: file.size, dataUrl: await readAsDataUrl(file) }); totalSize += file.size }
+        try {
+          const image = await prepareImage(file)
+          added.push({ name: file.name, ...image })
+          totalSize += image.size
+        }
         catch (error) { setNotice(error.message) }
       } else if (TEXT_EXTENSIONS.test(file.name)) {
         try {
           const textContent = await file.text()
-          if (textContent.length > 500000) { setNotice(`${file.name} terlalu besar untuk dibaca sebagai teks.`); continue }
+          if (textContent.length > MAX_TEXT_ATTACHMENT_CHARS - totalTextChars) {
+            setNotice(`Lampiran teks maksimal ${MAX_TEXT_ATTACHMENT_CHARS.toLocaleString('id-ID')} karakter per pesan. Potong ${file.name} atau kirim bagian yang diperlukan.`)
+            continue
+          }
           added.push({ name: file.name, type: file.type || 'text/plain', size: file.size, textContent })
           totalSize += file.size
+          totalTextChars += textContent.length
         } catch { setNotice(`Gagal membaca ${file.name}.`); }
       } else setNotice(`Format ${file.name} belum didukung. Pilih foto atau file teks seperti TXT, CSV, JSON, atau kode.`)
     }
     if (added.length) { setAttachments((previous) => [...previous, ...added]); setNotice('') }
+  }
+  const chooseFiles = (e) => {
+    const selected = Array.from(e.target.files || [])
+    e.target.value = ''
+    addFiles(selected)
+  }
+  const pasteImages = (e) => {
+    const pasted = Array.from(e.clipboardData?.items || [])
+      .filter((item) => item.kind === 'file' && IMAGE_TYPES.includes(item.type))
+      .map((item) => item.getAsFile())
+      .filter(Boolean)
+    if (!pasted.length) return
+    e.preventDefault()
+    const stamp = Date.now()
+    addFiles(pasted.map((file, index) => new File([file], `clipboard-${stamp}-${index}.${file.type.split('/')[1] || 'png'}`, { type: file.type })))
   }
   const importPlugin = async (e) => {
     const file = e.target.files?.[0]
@@ -338,7 +391,7 @@ export default function App() {
         <div className="composer-area">
           <form className="composer" onSubmit={onSubmit}>
             {attachments.length > 0 && <div className="attachment-list">{attachments.map((file, index) => <div key={`${file.name}-${index}`} className="attachment-item">{file.dataUrl ? <img src={file.dataUrl} alt="" /> : <Icon name="file" size={16} />}<span title={file.name}>{file.name}</span><button type="button" onClick={() => setAttachments((previous) => previous.filter((_, i) => i !== index))} aria-label={`Hapus ${file.name}`}><Icon name="close" size={14} /></button></div>)}</div>}
-            <textarea ref={ta} rows={1} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} placeholder="Tulis pesanmu di sini…" aria-label="Pesan" />
+            <textarea ref={ta} rows={1} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} onPaste={pasteImages} placeholder="Tulis pesanmu di sini…" aria-label="Pesan" />
             <div className="composer-tools">
               <button className="attach-button" type="button" onClick={() => fileInput.current?.click()} aria-label="Tambahkan file atau foto"><Icon name="plus" size={17} /> File/foto</button>
               <input ref={fileInput} className="visually-hidden" type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,.txt,.md,.csv,.json,.xml,.js,.jsx,.ts,.tsx,.py,.html,.css" onChange={chooseFiles} />
@@ -348,7 +401,7 @@ export default function App() {
               <Icon name={busy ? 'stop' : 'send'} size={18} />
             </button>
           </form>
-          <p className="composer-hint">{busy ? 'AI sedang menyusun jawaban…' : <>Enter untuk kirim <span>·</span> Shift + Enter untuk baris baru</>}</p>
+          <p className="composer-hint">{busy ? 'AI sedang menyusun jawaban…' : <>Enter untuk kirim <span>·</span> Shift + Enter untuk baris baru <span className="desktop-paste-hint">· Ctrl+V untuk tempel foto</span><span className="mobile-paste-hint">· Gunakan File/foto untuk memilih gambar</span></>}</p>
         </div>
       </main>
 

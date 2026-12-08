@@ -11,7 +11,7 @@ module.exports = async (req, res) => {
     if (!Array.isArray(content)) return String(content || '').slice(0, 20000);
     return content.slice(0, 12).flatMap(part => {
       if (part?.type === 'text' && typeof part.text === 'string')
-        return [{ type: 'text', text: part.text.slice(0, 500000) }];
+        return [{ type: 'text', text: part.text.slice(0, 40000) }];
       const url = part?.image_url?.url;
       if (part?.type === 'image_url' && typeof url === 'string' &&
           /^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(url) &&
@@ -20,7 +20,9 @@ module.exports = async (req, res) => {
       return [];
     });
   };
-  const messages = b.messages.slice(-30).map(m => ({
+  const systemMessages = b.messages.filter(m => m?.role === 'system').slice(-1);
+  const recentMessages = b.messages.filter(m => m?.role !== 'system').slice(-12);
+  const messages = [...systemMessages, ...recentMessages].map(m => ({
     role: ['user', 'assistant', 'system'].includes(m.role) ? m.role : 'user',
     content: cleanContent(m.content)
   }));
