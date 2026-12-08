@@ -3,9 +3,27 @@ import { md } from './markdown.js'
 
 const ls = {
   get(k, d) { try { return localStorage.getItem(k) ?? d } catch { return d } },
-  set(k, v) { try { localStorage.setItem(k, v) } catch { /* abaikan */ } }
+  set(k, v) { try { localStorage.setItem(k, v); return true } catch { return false } }
 }
 const CTX = 12
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+const TEXT_EXTENSIONS = /\.(txt|md|csv|json|xml|js|jsx|ts|tsx|py|html|css)$/i
+const makeChat = () => ({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, title: 'Percakapan baru', messages: [], updatedAt: Date.now() })
+const loadHistory = () => {
+  try {
+    const saved = JSON.parse(ls.get('history', 'null'))
+    if (Array.isArray(saved) && saved.length) return saved
+    const legacy = JSON.parse(ls.get('msgs', '[]'))
+    if (Array.isArray(legacy) && legacy.length) return [{ ...makeChat(), messages: legacy }]
+  } catch { /* gunakan percakapan baru jika data lama tidak valid */ }
+  return [makeChat()]
+}
+const readAsDataUrl = (file) => new Promise((resolve, reject) => {
+  const reader = new FileReader()
+  reader.onload = () => resolve(reader.result)
+  reader.onerror = () => reject(new Error(`Gagal membaca ${file.name}.`))
+  reader.readAsDataURL(file)
+})
 const STARTERS = [
   { icon: 'sparkles', title: 'Jelaskan konsep', text: 'Jelaskan rekursi dengan analogi sehari-hari' },
   { icon: 'book', title: 'Belajar SQL', text: 'Buat 5 soal latihan SQL JOIN beserta jawabannya' },
@@ -22,7 +40,11 @@ function Icon({ name, size = 18 }) {
     send: <><path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13" /></>,
     stop: <><rect x="6" y="6" width="12" height="12" rx="2" /></>,
     check: <path d="m5 12 4 4L19 6" />,
-    chevron: <path d="m7 10 5 5 5-5" />
+    chevron: <path d="m7 10 5 5 5-5" />,
+    history: <><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></>,
+    file: <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M8 13h8M8 17h8" /></>,
+    plugin: <><path d="M12 8V4H8v4H4v4h4v4h4v-4h4V8z" /><path d="M16 8h4v4h-4M12 16v4h4v-4" /></>,
+    close: <><path d="m18 6-12 12M6 6l12 12" /></>
   }
   return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>
 }
@@ -30,15 +52,36 @@ function Icon({ name, size = 18 }) {
 export default function App() {
   const [pw, setPw] = useState(() => ls.get('pw', ''))
   const [model, setModel] = useState(() => ls.get('model', ''))
-  const [msgs, setMsgs] = useState(() => { try { return JSON.parse(ls.get('msgs', '[]')) } catch { return [] } })
+  const [history, setHistory] = useState(loadHistory)
+  const [activeId, setActiveId] = useState(() => ls.get('activeChat', ''))
+  const [plugins, setPlugins] = useState(() => { try { const saved = JSON.parse(ls.get('plugins', '[]')); return Array.isArray(saved) ? saved : [] } catch { return [] } })
+  const [activePluginId, setActivePluginId] = useState(() => ls.get('activePlugin', ''))
   const [models, setModels] = useState([])
   const [busy, setBusy] = useState(false)
   const [text, setText] = useState('')
+  const [attachments, setAttachments] = useState([])
   const [notice, setNotice] = useState('')
+  const [historyOpen, setHistoryOpen] = useState(false)
   const [askPw, setAskPw] = useState(false)
   const [pwInput, setPwInput] = useState('')
   const [pwErr, setPwErr] = useState('')
-  const ctl = useRef(null), box = useRef(null), dlg = useRef(null), ta = useRef(null)
+  const ctl = useRef(null), box = useRef(null), dlg = useRef(null), ta = useRef(null), fileInput = useRef(null), pluginInput = useRef(null)
+  const activeChat = history.find((chat) => chat.id === activeId) || history[0]
+  const msgs = activeChat ? activeChat.messages : []
+  const activePlugin = plugins.find((plugin) => plugin.id === activePluginId)
+  const setMsgs = (update) => {
+    setHistory((previous) => previous.map((chat) => {
+      if (chat.id !== activeChat?.id) return chat
+      const next = typeof update === 'function' ? update(chat.messages) : update
+      const firstUser = next.find((message) => message.role === 'user')
+      return {
+        ...chat,
+        messages: next,
+        title: chat.title === 'Percakapan baru' && firstUser ? firstUser.content.slice(0, 40) : chat.title,
+        updatedAt: Date.now()
+      }
+    }))
+  }
 
   const loadModels = useCallback(async (pass) => {
     let r
@@ -53,7 +96,18 @@ export default function App() {
 
   useEffect(() => { loadModels(pw) }, []) // eslint-disable-line
   useEffect(() => { if (model) ls.set('model', model) }, [model])
-  useEffect(() => { if (!busy) ls.set('msgs', JSON.stringify(msgs.slice(-60))) }, [msgs, busy])
+  useEffect(() => {
+    if (!history.some((chat) => chat.id === activeId) && history[0]) setActiveId(history[0].id)
+  }, [history, activeId])
+  useEffect(() => {
+    if (busy) return
+    const saved = ls.set('history', JSON.stringify(history.slice(0, 20).map((chat) => ({ ...chat, messages: chat.messages.slice(-60) }))))
+    if (!saved) setNotice('Penyimpanan browser penuh. Hapus beberapa percakapan lama agar riwayat dapat disimpan.')
+    else ls.set('activeChat', activeId)
+  }, [history, activeId, busy])
+  useEffect(() => { if (!ls.set('plugins', JSON.stringify(plugins))) setNotice('Plugin tidak dapat disimpan. Penyimpanan browser mungkin penuh.') }, [plugins])
+  useEffect(() => { if (activePluginId) ls.set('activePlugin', activePluginId); else ls.set('activePlugin', '') }, [activePluginId])
+  useEffect(() => { if (activePluginId && !plugins.some((plugin) => plugin.id === activePluginId)) setActivePluginId('') }, [plugins, activePluginId])
   useEffect(() => { if (busy && box.current) box.current.scrollTop = box.current.scrollHeight }, [msgs, busy])
   useEffect(() => {
     const d = dlg.current; if (!d) return
@@ -65,11 +119,27 @@ export default function App() {
     t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, window.innerHeight * 0.4) + 'px'
   }, [text])
 
-  const send = async (raw) => {
+  const send = async (raw, attached = attachments) => {
     const t = raw.trim()
-    if (busy || !t || !model) return
-    const ctx = [...msgs.filter((m) => !m.err), { role: 'user', content: t }].slice(-CTX).map(({ role, content }) => ({ role, content }))
-    setMsgs((p) => [...p, { role: 'user', content: t }, { role: 'assistant', content: '' }])
+    if (busy || (!t && !attached.length) || !model) return
+    const userMessage = { role: 'user', content: t || 'Tolong analisis lampiran ini.', attachments: attached }
+    const ctx = [...msgs.filter((m) => !m.err), userMessage].slice(-CTX).map((message) => {
+      if (message.role !== 'user' || !message.attachments?.length) return { role: message.role, content: message.content }
+      const content = [{ type: 'text', text: message.content || 'Tolong analisis lampiran ini.' }]
+      message.attachments.forEach((file) => {
+        if (file.dataUrl) content.push({ type: 'image_url', image_url: { url: file.dataUrl } })
+        else if (file.textContent) content.push({ type: 'text', text: `\n\nFile ${file.name}:\n${file.textContent}` })
+      })
+      return { role: message.role, content }
+    })
+    if (activePlugin) ctx.unshift({ role: 'system', content: `Plugin aktif: ${activePlugin.name}\n${activePlugin.instructions}` })
+    const requestBody = JSON.stringify({ model, messages: ctx })
+    if (new Blob([requestBody]).size > 4 * 1024 * 1024) {
+      setNotice('Lampiran terlalu besar untuk dikirim bersama riwayat chat. Mulai percakapan baru atau hapus sebagian lampiran.')
+      return
+    }
+    setMsgs((p) => [...p, userMessage, { role: 'assistant', content: '' }])
+    setAttachments([])
     const upd = (patch) => setMsgs((p) => { const c = p.slice(); c[c.length - 1] = { ...c[c.length - 1], ...patch }; return c })
     setBusy(true); ctl.current = new AbortController()
     let acc = '', billed
@@ -77,7 +147,7 @@ export default function App() {
       const r = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-app-password': pw },
-        body: JSON.stringify({ model, messages: ctx }),
+        body: requestBody,
         signal: ctl.current.signal
       })
       const ct = r.headers.get('content-type') || ''
@@ -115,12 +185,76 @@ export default function App() {
   const onSubmit = (e) => {
     e.preventDefault()
     if (busy) { ctl.current && ctl.current.abort(); return }
-    const v = text; setText(''); send(v)
+    const v = text; setText(''); send(v, attachments)
   }
   const onKey = (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !window.matchMedia('(pointer:coarse)').matches) { e.preventDefault(); onSubmit(e) }
   }
-  const newChat = () => { if (ctl.current) ctl.current.abort(); setMsgs([]) }
+  const newChat = () => {
+    if (ctl.current) ctl.current.abort()
+    const chat = makeChat()
+    setHistory((previous) => [chat, ...previous].slice(0, 20))
+    setActiveId(chat.id)
+    setAttachments([])
+    setText('')
+    setHistoryOpen(false)
+  }
+  const chooseFiles = async (e) => {
+    const selected = Array.from(e.target.files || [])
+    e.target.value = ''
+    if (attachments.length + selected.length > 4) { setNotice('Maksimal 4 lampiran per pesan.'); return }
+    let totalSize = attachments.reduce((sum, file) => sum + file.size, 0)
+    const added = []
+    for (const file of selected) {
+      if (file.size > 2 * 1024 * 1024 || totalSize + file.size > 3 * 1024 * 1024) {
+        setNotice('Ukuran maksimal 2 MB per file dan 3 MB total per pesan.')
+        continue
+      }
+      if (IMAGE_TYPES.includes(file.type)) {
+        try { added.push({ name: file.name, type: file.type, size: file.size, dataUrl: await readAsDataUrl(file) }); totalSize += file.size }
+        catch (error) { setNotice(error.message) }
+      } else if (TEXT_EXTENSIONS.test(file.name)) {
+        try {
+          const textContent = await file.text()
+          if (textContent.length > 500000) { setNotice(`${file.name} terlalu besar untuk dibaca sebagai teks.`); continue }
+          added.push({ name: file.name, type: file.type || 'text/plain', size: file.size, textContent })
+          totalSize += file.size
+        } catch { setNotice(`Gagal membaca ${file.name}.`); }
+      } else setNotice(`Format ${file.name} belum didukung. Pilih foto atau file teks seperti TXT, CSV, JSON, atau kode.`)
+    }
+    if (added.length) { setAttachments((previous) => [...previous, ...added]); setNotice('') }
+  }
+  const importPlugin = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    if (!file.name.toLowerCase().endsWith('.json') || file.size > 256 * 1024) {
+      setNotice('Plugin harus berupa file JSON berukuran maksimal 256 KB.')
+      return
+    }
+    try {
+      const data = JSON.parse(await file.text())
+      if (!data || typeof data.name !== 'string' || typeof data.instructions !== 'string' || !data.name.trim() || !data.instructions.trim() || data.instructions.length > 12000) {
+        setNotice('Format plugin tidak valid. Isi JSON wajib: "name" dan "instructions" (maksimal 12.000 karakter).')
+        return
+      }
+      const plugin = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, name: data.name.trim().slice(0, 60), instructions: data.instructions.trim() }
+      setPlugins((previous) => [plugin, ...previous].slice(0, 20))
+      setActivePluginId(plugin.id)
+      setNotice(`Plugin "${plugin.name}" aktif. Instruksinya akan disertakan dalam chat, tanpa menjalankan kode.`)
+    } catch { setNotice('File plugin tidak berisi JSON yang valid.') }
+  }
+  const removeChat = (id) => {
+    if (!window.confirm('Hapus percakapan ini dari riwayat?')) return
+    const remaining = history.filter((chat) => chat.id !== id)
+    if (!remaining.length) remaining.push(makeChat())
+    setHistory(remaining)
+    if (activeId === id) setActiveId(remaining[0].id)
+  }
+  const removePlugin = (id) => {
+    setPlugins((previous) => previous.filter((plugin) => plugin.id !== id))
+    if (activePluginId === id) setActivePluginId('')
+  }
   const openPw = () => { setPwInput(''); setPwErr(''); setAskPw(true) }
   const submitPw = (e) => { e.preventDefault(); setPw(pwInput); ls.set('pw', pwInput); setAskPw(false); loadModels(pwInput) }
 
@@ -131,11 +265,15 @@ export default function App() {
     <div className="app">
       <header className="topbar">
         <div className="topbar-inner">
-          <a className="brand" href="/" aria-label="Personal AI, beranda">
+          <a className="brand" href="/" aria-label="Dapin AI, beranda">
             <span className="brand-mark"><Icon name="sparkles" size={21} /></span>
-            <span className="brand-name">Personal AI</span>
+            <span className="brand-name">Dapin AI</span>
           </a>
           <div className="topbar-actions">
+            <button className="icon-button" type="button" onClick={() => setHistoryOpen(true)} aria-label="Buka riwayat" title="Riwayat percakapan">
+              <Icon name="history" size={18} />
+            </button>
+            <input ref={pluginInput} className="visually-hidden" type="file" accept=".json,application/json" onChange={importPlugin} />
             <div className="model-control">
               <span className="model-label">MODEL</span>
               <div className="select-wrap">
@@ -170,7 +308,7 @@ export default function App() {
           {!msgs.length ? (
             <div className="empty">
               <div className="welcome-icon"><Icon name="sparkles" size={25} /></div>
-              <p className="eyebrow">RUANG BELAJAR PRIBADIMU</p>
+              <p className="eyebrow">RUANG BELAJAR DAPIN AI</p>
               <h1>Ada yang bisa<br className="mobile-break" /> aku bantu?</h1>
               <p className="welcome-copy">Tanya apa saja, cari ide, atau pelajari hal baru.<br className="desktop-break" /> Mulai dari salah satu saran ini.</p>
               <div className="chips">
@@ -185,7 +323,7 @@ export default function App() {
               <p className="privacy-note"><Icon name="lock" size={14} /> Percakapanmu hanya untukmu</p>
             </div>
           ) : msgs.map((m, i) => m.role === 'user'
-            ? <div key={i} className="message-row user-row"><div className="m user">{m.content}</div></div>
+            ? <div key={i} className="message-row user-row"><div className="m user">{m.content}{m.attachments?.length ? <div className="message-attachments">{m.attachments.map((file, index) => file.dataUrl ? <img key={index} src={file.dataUrl} alt={file.name} /> : <span key={index} className="message-file"><Icon name="file" size={14} />{file.name}</span>)}</div> : null}</div></div>
             : (
               <div key={i} className="message-row assistant-row">
                 <div className="assistant-mark"><Icon name="sparkles" size={17} /></div>
@@ -199,8 +337,14 @@ export default function App() {
 
         <div className="composer-area">
           <form className="composer" onSubmit={onSubmit}>
+            {attachments.length > 0 && <div className="attachment-list">{attachments.map((file, index) => <div key={`${file.name}-${index}`} className="attachment-item">{file.dataUrl ? <img src={file.dataUrl} alt="" /> : <Icon name="file" size={16} />}<span title={file.name}>{file.name}</span><button type="button" onClick={() => setAttachments((previous) => previous.filter((_, i) => i !== index))} aria-label={`Hapus ${file.name}`}><Icon name="close" size={14} /></button></div>)}</div>}
             <textarea ref={ta} rows={1} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} placeholder="Tulis pesanmu di sini…" aria-label="Pesan" />
-            <button className="go" type="submit" disabled={!busy && (!text.trim() || !model)} aria-label={busy ? 'Hentikan jawaban' : 'Kirim pesan'}>
+            <div className="composer-tools">
+              <button className="attach-button" type="button" onClick={() => fileInput.current?.click()} aria-label="Tambahkan file atau foto"><Icon name="plus" size={17} /> File/foto</button>
+              <input ref={fileInput} className="visually-hidden" type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,.txt,.md,.csv,.json,.xml,.js,.jsx,.ts,.tsx,.py,.html,.css" onChange={chooseFiles} />
+              {plugins.length > 0 && <div className="plugin-select-wrap"><Icon name="plugin" size={15} /><select aria-label="Plugin aktif" value={activePluginId} onChange={(e) => setActivePluginId(e.target.value)}><option value="">Tanpa plugin</option>{plugins.map((plugin) => <option key={plugin.id} value={plugin.id}>{plugin.name}</option>)}</select>{activePlugin && <button type="button" aria-label="Hapus plugin aktif" title="Hapus plugin" onClick={() => removePlugin(activePlugin.id)}><Icon name="close" size={13} /></button>}</div>}
+            </div>
+            <button className="go" type="submit" disabled={!busy && ((!text.trim() && !attachments.length) || !model)} aria-label={busy ? 'Hentikan jawaban' : 'Kirim pesan'}>
               <Icon name={busy ? 'stop' : 'send'} size={18} />
             </button>
           </form>
@@ -219,7 +363,19 @@ export default function App() {
           <button className="login-button" type="submit">Masuk <Icon name="send" size={16} /></button>
         </form>
       </dialog>
-      <footer className="app-footer"><span>Personal AI</span><span>Dibuat untuk belajar, satu pertanyaan setiap waktu.</span></footer>
+      {historyOpen && <div className="history-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) setHistoryOpen(false) }}>
+        <aside className="history-panel" aria-label="Riwayat percakapan">
+          <div className="history-heading"><div><h2>Riwayat</h2><p>Percakapan tersimpan di browser ini.</p></div><button className="icon-button" type="button" onClick={() => setHistoryOpen(false)} aria-label="Tutup riwayat"><Icon name="close" size={18} /></button></div>
+          <button className="history-new" type="button" onClick={newChat}><Icon name="plus" size={16} /> Percakapan baru</button>
+          <button className="plugin-upload" type="button" onClick={() => pluginInput.current?.click()}><Icon name="plugin" size={16} /> Upload plugin JSON</button>
+          <div className="history-items">{history.slice().sort((a, b) => b.updatedAt - a.updatedAt).map((chat) => <div key={chat.id} className={'history-item' + (chat.id === activeId ? ' is-active' : '')}>
+            <button type="button" onClick={() => { if (busy && ctl.current) ctl.current.abort(); setActiveId(chat.id); setAttachments([]); setHistoryOpen(false) }}><strong>{chat.title || 'Percakapan baru'}</strong><span>{new Date(chat.updatedAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</span></button>
+            <button type="button" className="history-delete" onClick={() => removeChat(chat.id)} aria-label={`Hapus ${chat.title}`} title="Hapus percakapan"><Icon name="close" size={15} /></button>
+          </div>)}</div>
+          {plugins.length > 0 && <div className="plugin-library"><h3>Plugin tersimpan</h3>{plugins.map((plugin) => <div key={plugin.id}><button type="button" onClick={() => { setActivePluginId(plugin.id); setHistoryOpen(false) }} className={plugin.id === activePluginId ? 'is-active' : ''}><Icon name="plugin" size={15} />{plugin.name}</button><button type="button" onClick={() => removePlugin(plugin.id)} aria-label={`Hapus plugin ${plugin.name}`}><Icon name="close" size={14} /></button></div>)}</div>}
+        </aside>
+      </div>}
+      <footer className="app-footer"><span>Dapin AI</span><span>Dibuat untuk belajar, satu pertanyaan setiap waktu.</span></footer>
     </div>
   )
 }

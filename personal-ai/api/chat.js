@@ -6,9 +6,23 @@ module.exports = async (req, res) => {
   const b = req.body || {};
   if (typeof b.model !== 'string' || !b.model || !Array.isArray(b.messages) || !b.messages.length)
     return res.status(400).json({ error: 'model dan messages wajib diisi.' });
+  const cleanContent = (content) => {
+    if (typeof content === 'string') return content.slice(0, 20000);
+    if (!Array.isArray(content)) return String(content || '').slice(0, 20000);
+    return content.slice(0, 12).flatMap(part => {
+      if (part?.type === 'text' && typeof part.text === 'string')
+        return [{ type: 'text', text: part.text.slice(0, 500000) }];
+      const url = part?.image_url?.url;
+      if (part?.type === 'image_url' && typeof url === 'string' &&
+          /^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(url) &&
+          url.length <= 3 * 1024 * 1024)
+        return [{ type: 'image_url', image_url: { url } }];
+      return [];
+    });
+  };
   const messages = b.messages.slice(-30).map(m => ({
     role: ['user', 'assistant', 'system'].includes(m.role) ? m.role : 'user',
-    content: String(m.content || '').slice(0, 20000)
+    content: cleanContent(m.content)
   }));
   const max_tokens = Math.min(Math.max(parseInt(b.max_tokens) || 1000, 1), 2000);
   try {

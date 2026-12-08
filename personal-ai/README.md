@@ -1,10 +1,23 @@
-# Personal AI
+# Dapin AI
 
-Chat web pribadi (React + Vite) untuk BangunWeb AI Router. API key disimpan sebagai environment variable server-side dan tidak pernah dikirim ke browser.
+Chat web Dapin AI (React + Vite) untuk BangunWeb AI Router. API key disimpan sebagai environment variable server-side dan tidak pernah dikirim ke browser.
+
+## Fitur
+- Tambahkan foto (JPEG, PNG, WebP, GIF) dan file teks/kode ke pesan. Foto memerlukan model yang mendukung input gambar.
+- Upload plugin JSON berisi `name` dan `instructions`; plugin menambahkan instruksi ke chat dan tidak menjalankan kode.
+- Riwayat hingga 20 percakapan disimpan di browser yang digunakan. Menghapus data browser juga akan menghapus riwayat dan plugin.
+
+Contoh plugin:
+```json
+{
+  "name": "Tutor Bahasa",
+  "instructions": "Jelaskan istilah sulit dengan bahasa Indonesia sederhana."
+}
+```
 
 ## Deploy ke Vercel (gratis)
 1. Jika API key pernah dibagikan di chat, screenshot, atau repo, segera cabut key tersebut dan buat key baru.
-2. Upload folder ini ke repo GitHub, lalu di vercel.com: Add New > Project > pilih repo. Vercel mengenali Vite otomatis.
+2. Upload folder proyek ini ke repo GitHub, lalu di vercel.com: Add New > Project > pilih repo. Vercel mengenali Vite otomatis.
 3. Sebelum Deploy, isi Environment Variables:
    - `BANGUNWEB_API_KEY` = API key baru dari dashboard BangunWeb
    - `APP_PASSWORD` = password panjang buatanmu untuk membuka aplikasi
